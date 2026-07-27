@@ -638,6 +638,12 @@ class AudioRecorder:
                 channels=CHANNELS,
                 dtype=DTYPE,
                 callback=_callback,
+                # WSL/PulseAudio cold-start: the default (small) buffer forces
+                # the PortAudio callback thread to come up in <1s, which the
+                # ALSA->pulse RT-thread handshake can miss on the first open
+                # (paTimedOut / PaErrorCode -9987). "high" latency gives bigger
+                # buffers and enough slack for the thread to start reliably.
+                latency="high",
             )
             stream.start()
         except Exception as e:
