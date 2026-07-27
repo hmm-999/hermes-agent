@@ -1710,6 +1710,38 @@ class TestPerUserAttachmentRouting:
         assert adapter._last_sender_by_chat["spaces/S"] == "alice@example.com"
 
     @pytest.mark.asyncio
+    async def test_build_message_event_caches_resource_name_when_email_missing(self, adapter):
+        """Google Chat may omit sender.email. File routing must then use the
+        same stable users/<id> identity that /setup-files used for its token."""
+        envelope = _make_chat_envelope(text="send the file", sender_email=None)
+        msg = envelope["chat"]["messagePayload"]["message"]
+        await adapter._build_message_event(msg, envelope["chat"]["messagePayload"])
+        assert adapter._last_sender_by_chat["spaces/S"] == "users/12345"
+
+    @pytest.mark.asyncio
+    async def test_setup_files_uses_canonical_user_identity(self, adapter):
+        """OAuth setup and later file delivery must key tokens identically."""
+        adapter._handle_setup_files_command = AsyncMock(return_value=True)
+        adapter._build_message_event = AsyncMock(
+            return_value=MessageEvent(
+                text="/setup-files",
+                message_type=MessageType.TEXT,
+                source=adapter.build_source(
+                    chat_id="spaces/S",
+                    chat_name="DM",
+                    chat_type="dm",
+                    user_id="alice@example.com",
+                    user_name="Alice",
+                    user_id_alt="users/12345",
+                ),
+                raw_message={},
+                message_id="spaces/S/messages/M",
+            )
+        )
+        await adapter._dispatch_message({}, {})
+        assert adapter._handle_setup_files_command.await_args.kwargs["sender_email"] == "alice@example.com"
+
+    @pytest.mark.asyncio
     async def test_send_file_uses_per_user_token_when_sender_known(
         self, adapter, tmp_path, monkeypatch
     ):

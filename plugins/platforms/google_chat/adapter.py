@@ -1277,14 +1277,15 @@ class GoogleChatAdapter(BasePlatformAdapter):
             # Short-circuit /setup-files before the agent dispatch.
             text = (event.text or "").strip()
             if text.startswith("/setup-files") and event.source is not None:
-                # The sender's email (user_id_alt) is the per-user OAuth
-                # key — the bot stores this user's token at
+                # The canonical sender identity (email when available,
+                # otherwise users/<id>) is the per-user OAuth key — the bot
+                # stores this user's token at
                 # ${HERMES_HOME}/google_chat_user_tokens/<sanitized>.json
                 # so when User B asks for a file later in B's DM, B's
                 # token gets used (not the first person who set up files).
                 sender_email = (
-                    event.source.user_id_alt
-                    if event.source and event.source.user_id_alt
+                    event.source.user_id
+                    if event.source and event.source.user_id
                     else None
                 )
                 handled = await self._handle_setup_files_command(
@@ -1538,12 +1539,13 @@ class GoogleChatAdapter(BasePlatformAdapter):
         sender_display = sender.get("displayName") or sender.get("email") or sender_name
         sender_email = sender.get("email") or ""
 
-        # Cache the asker's email per chat_id so _send_file can pick the
-        # right per-user OAuth token when the agent later wants to send
-        # an attachment in this conversation. Lower-cased so cache hits
-        # match the sanitized token-file lookup.
-        if sender_email and space_name:
-            self._last_sender_by_chat[space_name] = sender_email.strip().lower()
+        # Cache the asker's canonical identity per chat_id so _send_file can
+        # pick the same per-user OAuth token created by /setup-files. Google
+        # may omit sender.email; in that case the stable users/<id> resource
+        # name is used at both setup and delivery time.
+        sender_key = sender_email or sender_name
+        if sender_key and space_name:
+            self._last_sender_by_chat[space_name] = sender_key.strip().lower()
 
         chat_type = "dm" if space_type in {"DIRECT_MESSAGE", "DM"} else "group"
         text = msg.get("argumentText") or msg.get("text") or ""
