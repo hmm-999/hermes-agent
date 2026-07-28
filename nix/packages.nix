@@ -30,6 +30,7 @@
           "fal"
           "feishu"
           "firecrawl"
+          "google-chat" # uv-normalized name of the google_chat extra
           "hindsight"
           "honcho"
           "messaging"
